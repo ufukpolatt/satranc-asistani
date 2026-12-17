@@ -29,6 +29,8 @@ main{max-width:1100px;margin:auto;padding:16px;display:grid;gap:20px;grid-templa
 .l{background:var(--lt)}.d{background:var(--dk)}
 .sq.last.l{background:#f0cf8a}.sq.last.d{background:#c99a4c}
 .sq.sel{box-shadow:inset 0 0 0 4px var(--acc)}
+.sq.hl{box-shadow:inset 0 0 0 5px #ff5a36;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:inset 0 0 0 9px #ff5a36aa}}
 .sq.chk{background:radial-gradient(#ff3b2f 20%,#ff3b2f55 55%,transparent 75%)}
 .sq.tgt::after{content:"";position:absolute;width:30%;height:30%;border-radius:50%;background:#1d1a2455}
 .sq.cap::after{width:88%;height:88%;background:none;border:5px solid #1d1a2455}
@@ -105,7 +107,7 @@ nav button[aria-selected=true]{background:#fff;color:#1d1a24}
 #moves .r-inacc{color:#c48a00}#moves .r-mistake{color:#e0611b}#moves .r-blunder{color:#d93a2b}#moves .r-best,#moves .r-great{color:#1d8a57}
 #moves .cur.r-inacc,#moves .cur.r-mistake,#moves .cur.r-blunder,#moves .cur.r-best,#moves .cur.r-great{color:#fff}
 #moves .vw{outline:2px solid var(--acc)}
-@media(prefers-reduced-motion:reduce){#barw{transition:none}}
+@media(prefers-reduced-motion:reduce){#barw{transition:none}.sq.hl{animation:none}}
 </style>
 </head>
 <body>
@@ -134,7 +136,7 @@ nav button[aria-selected=true]{background:#fff;color:#1d1a24}
     <p id="cText"></p>
     <p id="cAlt"></p>
     <p id="cHint"></p>
-    <div class="row"><button id="retry" hidden>Geri al, tekrar dene</button><button class="o" id="hint">İpucu</button></div>
+    <div class="row"><button id="retry" hidden>Geri al, tekrar dene</button><button class="o" id="hint">İpucu ver</button><button class="o" id="threat">Rakip ne tehdit ediyor?</button></div>
     <div id="cSum"></div>
   </div>
   <div class="card">
@@ -174,6 +176,7 @@ nav button[aria-selected=true]{background:#fff;color:#1d1a24}
       <p>Piyon: <code>e4</code>, <code>exd5</code>. Taşlar büyük harfle: <code>Nf3</code> (at), <code>Bb5</code> (fil), <code>Re1</code> (kale), <code>Qd2</code> (vezir), <code>Ke2</code> (şah).</p>
       <p>Türkçe notasyonda: <code>Af3</code> at, <code>Fb5</code> fil, <code>Ke1</code> kale, <code>Vd2</code> vezir, <code>Şe2</code> şah.</p>
       <p>iPhone'a kurmak için: Safari'de Paylaş düğmesine dokun, "Ana Ekrana Ekle"yi seç. Bir kez açtıktan sonra internetsiz çalışır.</p>
+      <p>Sıkıştığında Analiz sekmesinde <b>İpucu ver</b>'e dokun: önce fikir, sonra hangi taş, en son hamlenin kendisi gelir. <b>Rakip ne tehdit ediyor?</b> rakibin planını mavi okla gösterir.</p>
       <p>Öneri sekmesi her konumda en iyi hamleyi söyler. Analiz sekmesi önceden söylemez: sen oynarsın, hamleni değerlendirir (en iyi, iyi, kusurlu, hata, büyük hata), yanlışsa nedenini ve daha iyisini gösterir. Hamle listesinde bir hamleye dokunursan onun değerlendirmesini görürsün.</p>
       <p>Rok: <code>O-O</code> ya da <code>0-0</code>, uzun rok <code>O-O-O</code>. Kare kare de yazabilirsin: <code>g1f3</code>, terfi için <code>e7e8q</code>.</p>
     </details>
@@ -3595,7 +3598,8 @@ const OACC={p:'bir piyonunu',n:'atını',b:'filini',r:'kalesini',q:'vezirini',k:
 const CAT={best:['En iyi hamle','!'],great:['Mükemmel',''],good:['İyi hamle',''],inacc:['Kusurlu','?!'],mistake:['Hata','?'],blunder:['Büyük hata','??']};
 let g=new Chess(),startFen=g.fen(),flip=false,sel=null,lines=[],pendPromo=null,curFen='';
 let S={time:2500,nota:'en',when:'all',me:'w',mode:'sug'};
-let reviews=[],viewPly=null,hint={fen:'',lvl:0};
+let reviews=[],viewPly=null,hint={fen:'',lvl:0},threat={fen:'',txt:'',uci:''};
+const VAL={p:1,n:3,b:3,r:5,q:9,k:100};
 const cache=new Map();
 
 /* ---------- kayıt ---------- */
@@ -3639,6 +3643,7 @@ function draw(){
     const n=sqName(r,c),p=g.get(n),cl=['sq',(r+c)%2?'d':'l'];
     if(last&&(n===last.from||n===last.to))cl.push('last');
     if(n===sel)cl.push('sel');
+    if(S.mode==='an'&&hint.fen===g.fen()&&hint.lvl===2){const c=cache.get(hint.fen);if(c&&c[0]&&c[0].pv[0].slice(0,2)===n)cl.push('hl')}
     if(n===kingChk)cl.push('chk');
     const t=tg.find(m=>m.to===n);if(t)cl.push('tgt',...(p?['cap']:[]));
     h+=`<div class="${cl.join(' ')}" data-s="${n}">${p?`<span class="p p${p.color}">${GLYPH[p.type]}\uFE0E</span>`:''}${c===0?`<span class="cr">${n[1]}</span>`:''}${r===7?`<span class="cf">${n[0]}</span>`:''}</div>`;
@@ -3655,7 +3660,10 @@ function drawArrows(){
   const svg=$('arrows');
   if(S.mode==='an'){
     const c=cache.get(g.fen());
-    svg.innerHTML=hint.fen===g.fen()&&hint.lvl>=2&&c&&c[0]?arrow(c[0].pv[0],'#ff5a36',.18,.85):'';
+    const a=[];
+    if(threat.fen===g.fen()&&threat.uci)a.push(arrow(threat.uci,'#3b82f6',.15,.7));
+    if(hint.fen===g.fen()&&hint.lvl>=3&&c&&c[0])a.push(arrow(c[0].pv[0],'#ff5a36',.18,.85));
+    svg.innerHTML=a.join('');
     return;
   }
   if(!showSug()||!lines[0]||!lines[0].pv[0]){svg.innerHTML='';return}
@@ -3751,9 +3759,57 @@ $('tabAn').addEventListener('click',()=>setMode('an'));
 $('hint').addEventListener('click',()=>{
   const f=g.fen();
   if(hint.fen!==f)hint={fen:f,lvl:0};
-  hint.lvl=Math.min(2,hint.lvl+1);
-  renderCoach();drawArrows();
+  hint.lvl=Math.min(3,hint.lvl+1);
+  if(hint.lvl===1&&threat.fen!==f)checkThreat();
+  draw();renderCoach();
 });
+function nullFen(f){const p=f.split(' ');p[1]=p[1]==='w'?'b':'w';p[3]='-';return p.join(' ')}
+$('threat').addEventListener('click',()=>checkThreat());
+async function checkThreat(){
+  const f=g.fen();
+  if(g.inCheck()){threat={fen:f,txt:'Şahın şu an tehdit altında (şah çekilmiş): önce şahını kurtarmalısın.',uci:''};renderCoach();return}
+  threat={fen:f,txt:'Rakibin tehditlerine bakıyorum…',uci:''};renderCoach();
+  const nf=nullFen(f);let ln;
+  try{ln=new Chess(nf).isGameOver()?null:await search(nf,Math.min(S.time,2000),'rev')}catch(e){ln=null}
+  if(g.fen()!==f)return;
+  if(!ln||!ln[0]){threat={fen:f,txt:'Şu an rakibin ciddi bir tehdidi yok.',uci:''};renderCoach();return}
+  const l=ln[0],tm=new Chess(nf).move(mvU(l.pv[0])),cur=cache.get(f);
+  const gain=toCp(l)-(cur&&cur[0]?-toCp(cur[0]):0);
+  let txt;
+  if(l.mate>0)txt=`Rakip ${show(tm.san)} ile ${l.mate===1?'mat':l.mate+' hamlede mat'} tehdit ediyor! Buna karşı önlem al.`;
+  else if(gain>=150&&tm.captured)txt=`Rakip ${show(tm.san)} ile ${tm.captured==='p'?'bir piyonunu':PACC[tm.captured]} almayı tehdit ediyor.`;
+  else if(gain>=150)txt=`Rakip ${show(tm.san)} oynamak istiyor; bu ona büyük avantaj sağlar.`;
+  else txt=`Şu an rakibin ciddi bir tehdidi yok${tm.captured?` (${show(tm.san)} ile alabileceği taş korunuyor)`:''}. Kendi planına odaklan.`;
+  threat={fen:f,txt,uci:gain>=150||l.mate>0?l.pv[0]:''};
+  renderCoach();drawArrows();
+}
+function hanging(t,me){
+  const op=me==='w'?'b':'w',out=[];
+  for(const row of t.board())for(const p of row){
+    if(!p||p.color!==me||p.type==='k')continue;
+    const at=t.attackers(p.square,op);if(!at.length)continue;
+    const def=t.attackers(p.square,me).length,low=Math.min(...at.map(s=>VAL[t.get(s).type]));
+    if(!def||low<VAL[p.type])out.push(p.square);
+  }
+  return out;
+}
+function idea(f,l){
+  const t=new Chess(f),me=t.turn(),op=me==='w'?'b':'w',m=new Chess(f).move(mvU(l.pv[0]));
+  if(l.mate>0)return l.mate===1?'Tek hamlede mat var! Şah çeken hamlelere bak.':`Mat fırsatı var: ${l.mate} hamlede mat edebilirsin. Şah çeken hamlelerle başla.`;
+  if(t.inCheck())return 'Şahın tehdit altında: şahı kaçır, araya taş koy ya da şah çeken taşı al. Hangisi en iyisi?';
+  const hang=hanging(t,me);
+  if(m.promotion)return 'Bir piyonun vezire çıkmaya çok yakın. Onu değerlendir!';
+  if(m.captured){const free=!t.attackers(m.to,op).length||VAL[m.captured]>VAL[m.piece];
+    return free?'Rakibin korumasız (ya da ucuza alınabilecek) bir taşı var. Onu bulabilir misin?':'Bir değişim fırsatı var: rakibin taşlarından birini almayı düşün.'}
+  if(hang.includes(m.from))return 'Saldırı altında, yeterince korunmayan bir taşın var. Önce onu kurtar.';
+  if(threat.fen===f&&threat.uci)return 'Rakibin bir tehdidi var (mavi ok). Önce ona karşı önlem al.';
+  if(m.san.includes('+'))return 'Şah çekmek burada işe yarayabilir. Şah çeken hamlelere bak.';
+  if(m.flags.includes('k')||m.flags.includes('q'))return 'Şahını güvene alma zamanı: rok yapmayı düşün.';
+  if(hang.length)return 'Dikkat: korumasız bir taşın var. Hamleni yaparken onu da gözet.';
+  if(t.moveNumber()<=10&&(m.piece==='n'||m.piece==='b'))return 'Taşlarını geliştir: henüz oyuna girmemiş bir at ya da fil var.';
+  if(t.moveNumber()<=10&&m.piece==='p')return 'Merkezde alan kazanmayı düşün: bir piyon hamlesi işe yarayabilir.';
+  return 'Acil bir taktik yok. En kötü duran taşını daha aktif bir kareye götürmeyi düşün.';
+}
 
 /* ---------- motor: tek kuyruk ---------- */
 let eng=null,ready=false,job=null,jobs=[];
@@ -3955,15 +4011,19 @@ function renderCoach(thinking){
   // ipucu
   const f=g.fen(),cur=cache.get(f);
   $('hint').hidden=g.isGameOver()||!ready;
-  let ht='';
-  if(hint.fen===f&&hint.lvl>0){
-    if(!cur)ht='Düşünüyorum, birkaç saniye bekle…';
+  const ht=[],lv=hint.fen===f?hint.lvl:0;
+  if(threat.fen===f&&threat.txt)ht.push('Tehdit: '+threat.txt);
+  if(lv>0){
+    if(!cur||threat.fen!==f||/bakıyorum/.test(threat.txt))ht.push('Düşünüyorum, birkaç saniye bekle…');
     else{const m=new Chess(f).move(mvU(cur[0].pv[0]));
-      ht=hint.lvl===1?`İpucu: ${PACC[m.piece]} (${m.from}) oynat.`:`En iyi hamle: ${show(m.san)} (${score(cur[0]).txt}).`}
+      ht.push('1. '+idea(f,cur[0]));
+      if(lv>=2)ht.push(`2. Oynatman gereken taş: ${m.from} karesindeki ${PNAME[m.piece]}. Tahtada işaretledim.`);
+      if(lv>=3)ht.push(`3. En iyi hamle: ${show(m.san)} (${score(cur[0]).txt}). Devamı: ${sanLine(cur[0].pv,6,f).map(show).join(' ')}`);}
   }
-  $('cHint').textContent=ht;
-  $('hint').textContent=hint.fen===f&&hint.lvl===1?'Hamleyi göster':'İpucu';
-  $('hint').disabled=hint.fen===f&&hint.lvl>=2;
+  $('cHint').innerHTML=ht.map(esc).join('<br>');
+  $('hint').textContent=['İpucu ver','Biraz daha ipucu','Hamleyi göster','İpucu verildi'][lv];
+  $('hint').disabled=lv>=3;
+  $('threat').hidden=g.isGameOver()||!ready;
   // özet
   const mine=reviews.filter(x=>x&&fullFor(x.mover));
   if(mine.length){
